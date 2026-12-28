@@ -91,7 +91,12 @@ class FgForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val action = intent?.action
+        if (intent == null || action == null) {
+            if (enginePtr == 0L && renderThread == null) stopSelf()
+            return START_NOT_STICKY
+        }
+        when (action) {
             ACTION_STOP -> {
                 stopSelf()
                 return START_NOT_STICKY

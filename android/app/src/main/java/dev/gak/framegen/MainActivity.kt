@@ -329,7 +329,6 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Uses the framework startActivityForResult API; no AndroidX dependency.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_CAPTURE) return

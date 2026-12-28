@@ -28,13 +28,13 @@ vec4 sampleWarp(vec2 px) {
         return mix(a, b, pc.t);
     }
     vec2 flow = texelFetch(flowTex, clamp(ivec2(floor(px / float(pc.block))),
-                                          ivec2(0), ivec2(imageSize(flowTex)) - 1),
+                                          ivec2(0), ivec2(textureSize(flowTex, 0)) - 1),
                            0).rg;
     // smooth the blocky flow field a little (3x3 cell average, center weighted)
     vec2 acc = flow * 2.0;
     float wsum = 2.0;
     ivec2 gc = clamp(ivec2(floor(px / float(pc.block))),
-                     ivec2(1), ivec2(imageSize(flowTex)) - 2);
+                     ivec2(1), ivec2(textureSize(flowTex, 0)) - 2);
     for (int j = -1; j <= 1; ++j) {
         for (int i = -1; i <= 1; ++i) {
             if (i == 0 && j == 0) continue;
