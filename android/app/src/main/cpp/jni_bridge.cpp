@@ -6,6 +6,8 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 
+#include <time.h>
+
 #include <cstdint>
 #include <cstring>
 
@@ -179,11 +181,10 @@ Java_dev_gak_framegen_engine_NativeBridge_nativeClearOutputWindow(JNIEnv* /*env*
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_gak_framegen_engine_NativeBridge_nativeIngest(JNIEnv* env, jclass /*clazz*/,
-                                                       jlong handle, jobject hardwareBuffer,
-                                                       jlong timestampNs, jint width, jint height,
-                                                       jint cropL, jint cropT, jint cropR,
-                                                       jint cropB, jint rotation, jint flags) {
+Java_dev_gak_framegen_engine_NativeBridge_nativeIngestAhb(JNIEnv* env, jclass /*clazz*/,
+                                                          jlong handle, jobject hardwareBuffer,
+                                                          jint acquireFenceFd,
+                                                          jint rotationDegrees) {
     FgEngine* engine = asEngine(handle);
     if (engine == nullptr || hardwareBuffer == nullptr) {
         return static_cast<jint>(FG_ERR_INVALID_ARG);
@@ -196,19 +197,26 @@ Java_dev_gak_framegen_engine_NativeBridge_nativeIngest(JNIEnv* env, jclass /*cla
 
     FgFrameMeta meta;
     std::memset(&meta, 0, sizeof(meta));
-    meta.timestamp_ns = static_cast<int64_t>(timestampNs);
-    meta.width = width < 0 ? 0u : static_cast<uint32_t>(width);
-    meta.height = height < 0 ? 0u : static_cast<uint32_t>(height);
-    meta.crop.left = static_cast<int32_t>(cropL);
-    meta.crop.top = static_cast<int32_t>(cropT);
-    meta.crop.right = static_cast<int32_t>(cropR);
-    meta.crop.bottom = static_cast<int32_t>(cropB);
-    meta.rotation = static_cast<FgRotation>(rotation);
-    meta.flags = static_cast<uint32_t>(flags);
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) == 0) {
+        meta.timestamp_ns =
+            static_cast<int64_t>(now.tv_sec) * 1000000000LL + static_cast<int64_t>(now.tv_nsec);
+    }
+    meta.width = static_cast<uint32_t>(AHardwareBuffer_getWidth(ahb));
+    meta.height = static_cast<uint32_t>(AHardwareBuffer_getHeight(ahb));
+    // Zero crop means full buffer (see FgFrameMeta contract in fg_engine.h).
+    meta.crop.left = 0;
+    meta.crop.top = 0;
+    meta.crop.right = 0;
+    meta.crop.bottom = 0;
+    meta.rotation = static_cast<FgRotation>(rotationDegrees);
+    meta.flags = static_cast<uint32_t>(FG_FRAME_FLAG_NONE);
 
-    // No fence fd: the ImageReader buffer is already available, and a NULL release fence
-    // asks the engine to finish reading before returning so the Image can be closed here.
-    return static_cast<jint>(fg_engine_ingest_ahb(engine, ahb, &meta, -1, nullptr));
+    // acquireFenceFd is normally -1 (ImageReader buffer already available). Passing a
+    // NULL release-fence out-param makes the engine finish reading before returning,
+    // so the caller can close the Image right after this call.
+    return static_cast<jint>(fg_engine_ingest_ahb(
+        engine, ahb, &meta, static_cast<int>(acquireFenceFd), nullptr));
 }
 
 JNIEXPORT jint JNICALL

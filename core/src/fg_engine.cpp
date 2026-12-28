@@ -366,10 +366,10 @@ FgStatus init_vulkan_core(FgEngine* e) {
     app.engineVersion = 1;
     app.apiVersion = VK_API_VERSION_1_1;
 
-    const char* instExts[2] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     ici.pApplicationInfo = &app;
 #ifdef __ANDROID__
+    const char* instExts[2] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     ici.enabledExtensionCount = 2;
     ici.ppEnabledExtensionNames = instExts;
 #endif

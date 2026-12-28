@@ -14,10 +14,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * MediaProjection capture backed by an ImageReader with GPU-only buffers.
+ * MediaProjection capture backed by an ImageReader with GPU/AHB buffers.
  * On Android 14+ the projection token handed to MediaProjection is created from
  * MediaProjectionConfig.createConfigForUserChoice(), so the user can restrict
- * capture to a single app; this class only sees whatever the projection yields.
+ * capture to a single app. On Android 13 the platform has no single-app capture,
+ * so the projection captures the whole display; this class only sees whatever
+ * the projection yields.
  *
  * Images are acquired with acquireLatestImage() on a dedicated "fg-capture"
  * HandlerThread and forwarded to [onFrame], which owns and closes them.
@@ -47,10 +49,9 @@ class SingleAppMediaProjectionSource(
             if (!running) return@post
             try {
                 // GPU_SAMPLED_IMAGE: consumer is the Vulkan engine.
-                // GPU_COLOR_OUTPUT: producer is SurfaceFlinger/GPU composing the
-                // captured app into the VirtualDisplay surface.
+                // CPU_READ_OFTEN: lets the engine fall back to CPU-locking the
+                // AHB when it cannot be sampled directly.
                 val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
-                    HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or
                     HardwareBuffer.USAGE_CPU_READ_OFTEN
                 val imageReader = ImageReader.newInstance(
                     width, height, PixelFormat.RGBA_8888, MAX_IMAGES, usage

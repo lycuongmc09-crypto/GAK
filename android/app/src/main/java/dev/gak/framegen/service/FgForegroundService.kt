@@ -19,7 +19,6 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.WindowManager
 import dev.gak.framegen.capture.SingleAppMediaProjectionSource
-import dev.gak.framegen.engine.FgFrameFlags
 import dev.gak.framegen.engine.FgMode
 import dev.gak.framegen.engine.FgState
 import dev.gak.framegen.engine.Metrics
@@ -401,20 +400,14 @@ class FgForegroundService : Service() {
         val previous = lastIngestTsNs
         val discontinuity = previous != 0L &&
             (timestampNs < previous || timestampNs - previous > DISCONTINUITY_GAP_NS)
-        val flags = if (discontinuity) FgFrameFlags.DISCONTINUITY else FgFrameFlags.NONE
         pacer.onCapture(timestampNs, discontinuity)
 
         var status = ERR_INTERNAL
         try {
-            val w = image.width
-            val h = image.height
             val buffer = image.hardwareBuffer
             try {
-                status = NativeBridge.nativeIngest(
-                    engine, buffer, timestampNs, w, h,
-                    0, 0, 0, 0,
-                    ROTATION_0, flags,
-                )
+                // ImageReader has already released the buffer to us; no acquire fence.
+                status = NativeBridge.nativeIngestAhb(engine, buffer, -1, ROTATION_0)
             } finally {
                 try {
                     buffer.close()

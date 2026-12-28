@@ -47,18 +47,11 @@ object NativeBridge {
 
     external fun nativeClearOutputWindow(ptr: Long)
 
-    external fun nativeIngest(
+    external fun nativeIngestAhb(
         ptr: Long,
         buffer: HardwareBuffer,
-        timestampNs: Long,
-        width: Int,
-        height: Int,
-        cropL: Int,
-        cropT: Int,
-        cropR: Int,
-        cropB: Int,
-        rotation: Int,
-        flags: Int,
+        acquireFenceFd: Int,
+        rotationDegrees: Int,
     ): Int
 
     external fun nativeRenderTick(ptr: Long, vsyncNs: Long, interpT: Float, isInterp: Boolean): Int

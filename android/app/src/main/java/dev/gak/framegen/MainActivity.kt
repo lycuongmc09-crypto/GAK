@@ -139,7 +139,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         }
         addBlock(title, bottom = 2)
-        addBlock(hint("Frame generation 2x cho Android 14+ (arm64-v8a)"), bottom = 12)
+        addBlock(hint("Frame generation 2x cho Android 13+ (arm64-v8a)"), bottom = 12)
 
         // Status
         statusView = TextView(this).apply {
@@ -241,7 +241,7 @@ class MainActivity : Activity() {
                     "• Overlay phủ toàn màn hình nhưng xuyên chạm (không chặn thao tác).\n" +
                     "• Thiết bị sẽ nóng hơn; app tự hạ flow scale hoặc bypass khi nhiệt độ tăng.\n" +
                     "• Frame nội suy thêm độ trễ hiển thị; chỉ dùng cho test-scene / game offline / emulator, không dùng cho game online có anti-cheat.\n" +
-                    "• Yêu cầu Android 14+ (API 34) và CPU arm64-v8a."
+                    "• Yêu cầu Android 13+ (API 33) và CPU arm64-v8a; chọn \"Chỉ một ứng dụng\" chỉ có trên Android 14+ (Android 13 ghi toàn màn hình, hãy thu nhỏ hoặc tránh để lộ FrameGen)."
             ),
             bottom = 14,
         )
@@ -320,9 +320,12 @@ class MainActivity : Activity() {
         }
         try {
             val manager = getSystemService(MediaProjectionManager::class.java)
-            val intent = manager.createScreenCaptureIntent(
-                MediaProjectionConfig.createConfigForUserChoice()
-            )
+            // API 34+ offers "single app" capture; Android 13 falls back to whole-display capture.
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForUserChoice())
+            } else {
+                manager.createScreenCaptureIntent()
+            }
             startActivityForResult(intent, REQ_CAPTURE)
         } catch (t: Throwable) {
             toast("Không mở được hộp thoại ghi màn hình: ${t.message}")
