@@ -669,10 +669,8 @@ FgStatus offline_interp_impl(FgEngine* e, const uint8_t* prev, size_t prevStride
                              float t, uint8_t* out, size_t outStride, float* outGpuMs) {
     if (!prev || !curr || !out || w == 0 || h == 0 || w > 8192 || h > 8192) return FG_ERR_INVALID_ARG;
     if (prevStride < (size_t)w * 4 || currStride < (size_t)w * 4 || outStride < (size_t)w * 4) return FG_ERR_INVALID_ARG;
-    fprintf(stderr, "[fg] offline: ensure_frame_resources\n"); fflush(stderr);
     FgStatus st = ensure_frame_resources(e, w, h);
     if (st != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: resources ok\n"); fflush(stderr);
 
     FgMode mode;
     float sharpen;
@@ -681,11 +679,8 @@ FgStatus offline_interp_impl(FgEngine* e, const uint8_t* prev, size_t prevStride
 
     auto t0 = std::chrono::steady_clock::now();
     if ((st = cmd_begin(e)) != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: cmd_begin ok\n"); fflush(stderr);
     if ((st = upload_image(e, e->cmd, e->ring[0], prev, prevStride)) != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: upload0 ok\n"); fflush(stderr);
     if ((st = upload_image(e, e->cmd, e->ring[1], curr, currStride)) != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: upload1 ok\n"); fflush(stderr);
     e->curIdx = 1;
     e->ringPrimed = true;
     e->flowValid = false;
@@ -698,12 +693,10 @@ FgStatus offline_interp_impl(FgEngine* e, const uint8_t* prev, size_t prevStride
     barrier_all(e->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     int block = (mode == FG_MODE_BLEND_2X) ? 0 : FG_BLOCK;
+    if (block == 0) sharpen = 0.0f;
     compute_warp(e, e->cmd, t, sharpen, block, e->interp);
-    fprintf(stderr, "[fg] offline: recorded warp\n"); fflush(stderr);
     if ((st = readback_image(e, e->cmd, e->interp, out, outStride)) != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: recorded readback\n"); fflush(stderr);
     if ((st = cmd_submit_wait(e)) != FG_OK) return st;
-    fprintf(stderr, "[fg] offline: submit+wait ok\n"); fflush(stderr);
 
     void* mapped = nullptr;
     VkDeviceSize bytes = (VkDeviceSize)outStride * h;
@@ -1120,7 +1113,8 @@ FgStatus tick_impl(FgEngine* e, float interp_t, uint8_t is_interp) {
     auto w0 = std::chrono::steady_clock::now();
     FgStatus st = cmd_begin(e);
     if (st != FG_OK) return st;
-    compute_warp(e, e->cmd, t, cfg.sharpness, block, e->interp);
+    float warpSharpen = block == 0 ? 0.0f : cfg.sharpness;
+    compute_warp(e, e->cmd, t, warpSharpen, block, e->interp);
     barrier_all(e->cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
     st = cmd_submit_wait(e);
@@ -1190,15 +1184,10 @@ FG_API FgStatus fg_engine_create(const FgEngineCreateInfo* info, FgEngine** out_
     FgEngineConfig def{};
     fg_engine_default_config(&def);
     e->cfg = def;
-    fprintf(stderr, "[fg] create: core\n"); fflush(stderr);
     FgStatus st = init_vulkan_core(e);
-    fprintf(stderr, "[fg] create: core st=%d\n", (int)st); fflush(stderr);
     if (st == FG_OK) st = init_device(e);
-    fprintf(stderr, "[fg] create: device st=%d\n", (int)st); fflush(stderr);
     if (st == FG_OK) st = init_pools(e);
-    fprintf(stderr, "[fg] create: pools st=%d\n", (int)st); fflush(stderr);
     if (st == FG_OK) st = init_descriptors_and_pipelines(e);
-    fprintf(stderr, "[fg] create: pipelines st=%d\n", (int)st); fflush(stderr);
     if (st != FG_OK) {
         e->destroy_all();
         delete e;
