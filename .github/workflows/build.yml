@@ -46,7 +46,9 @@ jobs:
         run: cmake --build core/build-desktop --parallel "$(nproc)"
 
       - name: Run native tests
-        run: ctest --test-dir core/build-desktop --output-on-failure 2>&1 | tee ctest.log
+        run: |
+          set -o pipefail
+          ctest --test-dir core/build-desktop --output-on-failure -V 2>&1 | tee ctest.log
 
       - name: Smoke test offline_bench --help
         run: |

@@ -1,0 +1,26 @@
+offline_bench - headless offline frame interpolation benchmark for FgEngine
+
+Usage:
+  offline_bench --prev <file> --curr <file> --out <file.png> [options]
+  offline_bench --gen-pair <dir> [--width W] [--height H]
+  offline_bench --selftest
+  offline_bench --help
+
+Options:
+  --prev <file>         Previous frame (PNG 8-bit RGB/RGBA or PPM P6)
+  --curr <file>         Current frame (same dimensions as --prev)
+  --out <file>          Output PNG path (RGBA8)
+  --gt <file>           Optional ground-truth frame for PSNR/SSIM
+  --mode blend|flow     blend = FG_MODE_BLEND_2X, flow = FG_MODE_FLOW_2X (default: flow)
+  --interp-t <float>    Interpolation time in [0, 1] (default: 0.5)
+  --flow-scale <float>  Flow scale, clamped to [0.25, 1.0] (default: 0.5)
+  --iters <int>         Total calls, first is warmup, rest measured (default: 10, min 2)
+  --gen-pair <dir>      Write synthetic prev.ppm, curr.ppm, gt.ppm into <dir>
+  --width <int>         Width for --gen-pair (default: 640)
+  --height <int>        Height for --gen-pair (default: 360)
+  --selftest            Run PNG/PPM/PSNR/SSIM self-tests without Vulkan
+  --help                Show this help
+
+Output (key=value lines): mode=, gpu_total_ms=, gpu_flow_ms=, psnr_db=, ssim=,
+  frames_ok=, status=ok|no_vulkan|error
+Exit codes: 0 success, 2 Vulkan unavailable (FG_ERR_NO_VULKAN), 1 other error.
