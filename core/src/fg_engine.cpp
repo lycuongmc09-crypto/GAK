@@ -1,6 +1,11 @@
 // fg_engine — FrameGen core (Vulkan 1.1 compute + optional Android present).
 #include "fg_engine.h"
 
+#ifdef __ANDROID__
+#ifndef VK_USE_PLATFORM_ANDROID_KHR
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#endif
+#endif
 #include <vulkan/vulkan.h>
 
 #include <algorithm>

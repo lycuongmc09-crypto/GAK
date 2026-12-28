@@ -126,6 +126,7 @@ class FgForegroundService : Service() {
             return
         }
         readConfig(intent)
+        ServiceState.resetRun()
 
         ensureChannel()
         try {
@@ -158,7 +159,6 @@ class FgForegroundService : Service() {
         captureHeight = size.second
         ServiceState.captureWidth = captureWidth
         ServiceState.captureHeight = captureHeight
-        ServiceState.resetRun()
         ServiceState.notifyChanged()
 
         startRenderThread()
