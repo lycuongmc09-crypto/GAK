@@ -1,0 +1,2 @@
+mode,outdir,frames,fps,p50_ms,p95_ms,p99_ms,jank_pct,target_ms,temp_peak_c,temp_avg_c,battery_before,battery_after,drain_pct,pct_per_hour,bypass,scene_cut,black_held,gpu_total_ms,flow_gpu_ms,warp_gpu_ms,ingest_gpu_ms,frame_source,delta_vs_off_pct,pass,notes
+flow,bench\selftest\out_flow,899,58.8,16.67,17.76,45.0,1.22,16.667,50.4,48.2,74,73,1,60.0,4.0,5.0,0.0,3.42,2.05,0.85,0.51,SurfaceFlinger --latency,,PASS,

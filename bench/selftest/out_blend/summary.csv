@@ -1,0 +1,2 @@
+mode,outdir,frames,fps,p50_ms,p95_ms,p99_ms,jank_pct,target_ms,temp_peak_c,temp_avg_c,battery_before,battery_after,drain_pct,pct_per_hour,bypass,scene_cut,black_held,gpu_total_ms,flow_gpu_ms,warp_gpu_ms,ingest_gpu_ms,frame_source,delta_vs_off_pct,pass,notes
+blend,bench\selftest\out_blend,899,58.0,16.68,17.7,45.0,2.0,16.667,49.4,47.2,76,75,1,60.0,0.0,3.0,0.0,2.6,1.56,0.65,0.39,SurfaceFlinger --latency,3.4,PASS,

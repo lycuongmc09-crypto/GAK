@@ -1,0 +1,4 @@
+Current Battery Service state:
+  AC powered: false
+  level: 76
+  temperature: 350

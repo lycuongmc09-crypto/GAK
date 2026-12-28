@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FrameGen</string>
+    <string name="accessibility_service_label">FrameGen Overlay</string>
+    <string name="accessibility_service_description">Lớp phủ frame generation toàn màn hình cho ứng dụng được chọn. FrameGen chỉ dùng dịch vụ trợ năng để vẽ overlay, không đọc nội dung màn hình.</string>
+</resources>

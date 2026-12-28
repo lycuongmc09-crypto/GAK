@@ -1,0 +1,11 @@
+mode=passthrough
+pkg=dev.gak.framegen.testscene
+duration_sec=60
+elapsed_sec=60
+date_utc=2026-12-28T00:00:00Z
+device_brand=Google
+device_model=Synthetic Pixel
+android_release=14
+android_sdk=34
+serial=SELFTEST
+mode_switch=manual

@@ -1,0 +1,30 @@
+#version 450
+
+// Copies / rotates an external frame (AHB-imported or staging) into the
+// internal RGBA8 frame ring. dstPx -> srcPx = M * dstPx + T.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D srcTex;
+layout(set = 1, binding = 0) writeonly uniform image2D dstImg;
+
+layout(push_constant) uniform PC {
+    vec4 m;        // (m00, m01, m10, m11)
+    vec2 offset;   // (tx, ty) in pixels
+    vec2 srcSize;
+    vec2 dstSize;
+} pc;
+
+void main() {
+    ivec2 dst = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dstDim = ivec2(pc.dstSize);
+    if (dst.x >= dstDim.x || dst.y >= dstDim.y) return;
+
+    vec2 p = vec2(dst) + vec2(0.5);
+    vec2 sp = vec2(pc.m.x * p.x + pc.m.y * p.y,
+                   pc.m.z * p.x + pc.m.w * p.y) + pc.offset;
+    vec2 uv = sp / pc.srcSize;
+    vec4 c = textureLod(srcTex, uv, 0.0);
+    c.a = 1.0;
+    imageStore(dstImg, dst, c);
+}

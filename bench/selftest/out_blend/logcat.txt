@@ -1,0 +1,4 @@
+12-28 00:00:00.000  1234  1234 I FgMetrics: frames_ingested=300 frames_presented_real=300 frames_presented_interp=0 frames_bypassed=0 frames_scene_cut=3 frames_black_held=0 total_fg_gpu_ms=2.6 flow_gpu_ms=1.56 warp_gpu_ms=0.65 ingest_gpu_ms=0.39
+12-28 00:00:01.000  1234  1234 I FgMetrics: frames_ingested=600 frames_presented_real=600 frames_presented_interp=300 frames_bypassed=0 frames_scene_cut=3 frames_black_held=0 total_fg_gpu_ms=2.6 flow_gpu_ms=1.56 warp_gpu_ms=0.65 ingest_gpu_ms=0.39
+12-28 00:00:02.000  1234  1234 I FgMetrics: frames_ingested=900 frames_presented_real=900 frames_presented_interp=600 frames_bypassed=0 frames_scene_cut=3 frames_black_held=0 total_fg_gpu_ms=2.6 flow_gpu_ms=1.56 warp_gpu_ms=0.65 ingest_gpu_ms=0.39
+12-28 00:00:01.000  1234  1234 I FgEngine: engine tick

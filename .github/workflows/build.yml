@@ -1,0 +1,195 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 27.0.12077973
+  CMAKE_VERSION: 3.22.1
+
+jobs:
+  native:
+    name: Native core (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build libvulkan-dev mesa-vulkan-drivers vulkan-tools
+          sudo apt-get install -y glslc || true
+          command -v glslc || true
+          glslc --version || true
+
+      - name: Configure core
+        run: |
+          cmake -S core -B core/build-desktop \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DFG_BUILD_OFFLINE_BENCH=ON \
+            -DFG_BUILD_TESTS=ON
+
+      - name: Build core
+        run: cmake --build core/build-desktop --parallel "$(nproc)"
+
+      - name: Run native tests
+        run: ctest --test-dir core/build-desktop --output-on-failure 2>&1 | tee ctest.log
+
+      - name: Smoke test offline_bench --help
+        run: |
+          BENCH_BIN="$(find core/build-desktop -type f -name offline_bench -perm -u+x -print -quit)"
+          if [ -z "$BENCH_BIN" ]; then
+            echo "offline_bench binary was not found under core/build-desktop/" >&2
+            find core/build-desktop -maxdepth 4 -type f >&2
+            exit 1
+          fi
+          echo "offline_bench: $BENCH_BIN"
+          "$BENCH_BIN" --help 2>&1 | tee bench-help.log
+
+      - name: Stage native artifacts
+        if: always()
+        run: |
+          mkdir -p dist/native
+          cp ctest.log bench-help.log dist/native/ 2>/dev/null || true
+          BENCH_BIN="$(find core/build-desktop -type f -name offline_bench -perm -u+x -print -quit 2>/dev/null || true)"
+          if [ -n "$BENCH_BIN" ]; then
+            cp "$BENCH_BIN" dist/native/offline_bench
+          fi
+          ls -la dist/native
+
+      - name: Upload native artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-core-linux
+          path: dist/native/
+          if-no-files-found: warn
+          retention-days: 14
+
+  android:
+    name: Android debug APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Export Android NDK environment
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;${CMAKE_VERSION}"
+          ls -la "$ANDROID_SDK_ROOT/ndk/${NDK_VERSION}"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APKs
+        run: gradle :android:app:assembleDebug :test-scene:app:assembleDebug --stacktrace
+
+      - name: Unit tests (optional)
+        run: gradle :android:app:testDebugUnitTest :test-scene:app:testDebugUnitTest --stacktrace || true
+
+      - name: Compute APK checksums
+        run: |
+          sha256sum android/app/build/outputs/apk/debug/*.apk test-scene/app/build/outputs/apk/debug/*.apk | tee apk-sha256.txt
+
+      - name: Upload FrameGen debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: framegen-debug-apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            apk-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload TestScene debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: testscene-debug-apk
+          path: test-scene/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: GitHub Release (tags v*)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download FrameGen artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: framegen-debug-apk
+          path: dist/framegen
+
+      - name: Download TestScene artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: testscene-debug-apk
+          path: dist/testscene
+
+      - name: Prepare release assets
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          FG_APK="$(find dist/framegen -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          TS_APK="$(find dist/testscene -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [ -z "$FG_APK" ] || [ -z "$TS_APK" ]; then
+            echo "Missing APK in downloaded artifacts" >&2
+            find dist -type f >&2
+            exit 1
+          fi
+          cp "$FG_APK" "FrameGen-${TAG}-debug.apk"
+          cp "$TS_APK" "TestScene-${TAG}-debug.apk"
+          sha256sum "FrameGen-${TAG}-debug.apk" "TestScene-${TAG}-debug.apk" > "SHA256SUMS-${TAG}.txt"
+          cat "SHA256SUMS-${TAG}.txt"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: FrameGen ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            FrameGen-${{ github.ref_name }}-debug.apk
+            TestScene-${{ github.ref_name }}-debug.apk
+            SHA256SUMS-${{ github.ref_name }}.txt

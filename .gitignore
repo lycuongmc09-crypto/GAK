@@ -1,0 +1,17 @@
+# Gradle / Android
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+.cxx/
+.kotlin/
+
+# Native core build output
+core/build/
+core/build-desktop/
+out/
+
+# Local reference / analysis folders (not part of the project)
+apk-analysis/
+gamz-repo/

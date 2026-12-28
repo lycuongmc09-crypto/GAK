@@ -1,0 +1,71 @@
+#version 450
+
+// Flow-guided bidirectional warp of prev/curr frames at fractional time t,
+// plus optional unsharp mask. Output is RGBA8.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D prevTex;
+layout(set = 0, binding = 1) uniform sampler2D curTex;
+layout(set = 0, binding = 2) uniform sampler2D flowTex;
+layout(set = 1, binding = 0, rgba8) writeonly uniform image2D outImg;
+
+layout(push_constant) uniform PC {
+    vec2 frameSize;
+    float t;
+    float sharpen;
+    int block;
+    int reserved0;
+    int reserved1;
+    int reserved2;
+} pc;
+
+vec4 sampleWarp(vec2 px) {
+    if (pc.block <= 0) {
+        // Flow-free crossfade (G2 blend mode).
+        vec4 a = textureLod(prevTex, px / pc.frameSize, 0.0);
+        vec4 b = textureLod(curTex, px / pc.frameSize, 0.0);
+        return mix(a, b, pc.t);
+    }
+    vec2 flow = texelFetch(flowTex, clamp(ivec2(floor(px / float(pc.block))),
+                                          ivec2(0), ivec2(imageSize(flowTex)) - 1),
+                           0).rg;
+    // smooth the blocky flow field a little (3x3 cell average, center weighted)
+    vec2 acc = flow * 2.0;
+    float wsum = 2.0;
+    ivec2 gc = clamp(ivec2(floor(px / float(pc.block))),
+                     ivec2(1), ivec2(imageSize(flowTex)) - 2);
+    for (int j = -1; j <= 1; ++j) {
+        for (int i = -1; i <= 1; ++i) {
+            if (i == 0 && j == 0) continue;
+            acc += texelFetch(flowTex, gc + ivec2(i, j), 0).rg;
+            wsum += 1.0;
+        }
+    }
+    flow = acc / wsum;
+
+    vec2 uvPrev = (px - pc.t * flow) / pc.frameSize;
+    vec2 uvCur = (px + (1.0 - pc.t) * flow) / pc.frameSize;
+    vec4 a = textureLod(prevTex, uvPrev, 0.0);
+    vec4 b = textureLod(curTex, uvCur, 0.0);
+    return mix(a, b, pc.t);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, ivec2(pc.frameSize)))) return;
+
+    vec2 px = vec2(p) + vec2(0.5);
+    vec4 c = sampleWarp(px);
+
+    if (pc.sharpen > 0.001) {
+        vec4 n = sampleWarp(px + vec2(0.0, -1.0))
+               + sampleWarp(px + vec2(0.0, 1.0))
+               + sampleWarp(px + vec2(-1.0, 0.0))
+               + sampleWarp(px + vec2(1.0, 0.0));
+        vec4 blur = n * 0.25;
+        c = clamp(c + pc.sharpen * (c - blur), 0.0, 1.0);
+    }
+    c.a = 1.0;
+    imageStore(outImg, p, c);
+}

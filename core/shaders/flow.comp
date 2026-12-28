@@ -1,0 +1,61 @@
+#version 450
+
+// Block-matching optical flow at 1/BLOCK grid resolution.
+// For each cell, searches displacement d such that cur[p + d] ~= prev[p].
+// Flow is stored in pixels (RG = dx, dy) in an R32G32F grid image.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D prevLuma;
+layout(set = 0, binding = 1) uniform sampler2D curLuma;
+layout(set = 0, binding = 3, rg32f) writeonly uniform image2D flowImg;
+
+layout(push_constant) uniform PC {
+    ivec2 frameSize;
+    ivec2 gridSize;
+    int block;
+    int radius;
+    int searchStep;
+    int reserved;
+} pc;
+
+const int PATCH_STEP = 4;   // patch sample stride inside a cell
+const float REG = 0.03;     // small-motion preference per pixel of |d|
+
+float lum(ivec2 p, ivec2 dim, sampler2D t) {
+    p = clamp(p, ivec2(0), dim - ivec2(1));
+    return texelFetch(t, p, 0).r;
+}
+
+void main() {
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(cell, pc.gridSize))) return;
+
+    int halfB = pc.block / 2;
+    ivec2 center = cell * pc.block + ivec2(halfB);
+
+    float bestCost = 1e30;
+    ivec2 bestD = ivec2(0);
+
+    for (int dy = -pc.radius; dy <= pc.radius; dy += pc.searchStep) {
+        for (int dx = -pc.radius; dx <= pc.radius; dx += pc.searchStep) {
+            ivec2 d = ivec2(dx, dy);
+            float cost = 0.0;
+            for (int oy = -halfB + 2; oy < halfB; oy += PATCH_STEP) {
+                for (int ox = -halfB + 2; ox < halfB; ox += PATCH_STEP) {
+                    ivec2 p = center + ivec2(ox, oy);
+                    float a = lum(p, pc.frameSize, prevLuma);
+                    float b = lum(p + d, pc.frameSize, curLuma);
+                    cost += abs(a - b);
+                }
+            }
+            cost += REG * length(vec2(d));
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestD = d;
+            }
+        }
+    }
+
+    imageStore(flowImg, cell, vec4(vec2(bestD), 0.0, 1.0));
+}
