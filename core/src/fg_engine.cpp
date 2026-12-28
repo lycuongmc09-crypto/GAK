@@ -604,19 +604,21 @@ FgStatus ensure_host_buffer(FgEngine* e, FgBuffer& b, size_t& cap, VkDeviceSize 
     return st;
 }
 
-FgStatus upload_image(FgEngine* e, VkCommandBuffer cb, FgImage& dst, const uint8_t* data, size_t stride) {
+FgStatus upload_image(FgEngine* e, VkCommandBuffer cb, FgImage& dst, const uint8_t* data, size_t stride,
+                      VkDeviceSize bufOffset = 0) {
     VkDeviceSize bytes = (VkDeviceSize)stride * dst.h;
-    FgStatus st = ensure_host_buffer(e, e->uploadBuf, e->uploadCapacity, bytes,
+    FgStatus st = ensure_host_buffer(e, e->uploadBuf, e->uploadCapacity, bufOffset + bytes,
                                      VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     if (st != FG_OK) return st;
     void* mapped = nullptr;
-    if (vkMapMemory(e->device, e->uploadBuf.memory, 0, bytes, 0, &mapped) != VK_SUCCESS) return FG_ERR_OUT_OF_MEMORY;
+    if (vkMapMemory(e->device, e->uploadBuf.memory, bufOffset, bytes, 0, &mapped) != VK_SUCCESS) return FG_ERR_OUT_OF_MEMORY;
     for (uint32_t y = 0; y < dst.h; ++y) memcpy((uint8_t*)mapped + (size_t)y * stride, data + (size_t)y * stride, stride);
     vkUnmapMemory(e->device, e->uploadBuf.memory);
     transition_image(cb, dst.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                      0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
     VkBufferImageCopy reg{};
+    reg.bufferOffset = bufOffset;
     reg.bufferRowLength = (uint32_t)(stride / 4);
     reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     reg.imageExtent = {dst.w, dst.h, 1};
@@ -679,8 +681,18 @@ FgStatus offline_interp_impl(FgEngine* e, const uint8_t* prev, size_t prevStride
 
     auto t0 = std::chrono::steady_clock::now();
     if ((st = cmd_begin(e)) != FG_OK) return st;
-    if ((st = upload_image(e, e->cmd, e->ring[0], prev, prevStride)) != FG_OK) return st;
-    if ((st = upload_image(e, e->cmd, e->ring[1], curr, currStride)) != FG_OK) return st;
+    {
+        // Both uploads are recorded before submit, so they must live at distinct
+        // staging offsets in the same persistently-mapped upload buffer.
+        VkDeviceSize prevBytes = (VkDeviceSize)prevStride * h;
+        VkDeviceSize currOff = (prevBytes + 511) & ~(VkDeviceSize)511;
+        VkDeviceSize currBytes = (VkDeviceSize)currStride * h;
+        if ((st = ensure_host_buffer(e, e->uploadBuf, e->uploadCapacity, currOff + currBytes,
+                                     VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) != FG_OK) return st;
+        if ((st = upload_image(e, e->cmd, e->ring[0], prev, prevStride, 0)) != FG_OK) return st;
+        if ((st = upload_image(e, e->cmd, e->ring[1], curr, currStride, currOff)) != FG_OK) return st;
+    }
     e->curIdx = 1;
     e->ringPrimed = true;
     e->flowValid = false;

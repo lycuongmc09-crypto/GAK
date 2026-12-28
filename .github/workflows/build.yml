@@ -176,8 +176,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          FG_APK="$(find dist/framegen -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          TS_APK="$(find dist/testscene -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          FG_APK="$(find dist/framegen -type f -name '*.apk' -print -quit)"
+          TS_APK="$(find dist/testscene -type f -name '*.apk' -print -quit)"
           if [ -z "$FG_APK" ] || [ -z "$TS_APK" ]; then
             echo "Missing APK in downloaded artifacts" >&2
             find dist -type f >&2
