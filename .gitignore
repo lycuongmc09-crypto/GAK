@@ -15,3 +15,5 @@ out/
 # Local reference / analysis folders (not part of the project)
 apk-analysis/
 gamz-repo/
+
+dist/
