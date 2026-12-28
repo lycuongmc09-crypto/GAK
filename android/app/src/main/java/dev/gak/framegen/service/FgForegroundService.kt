@@ -405,6 +405,7 @@ class FgForegroundService : Service() {
         var status = ERR_INTERNAL
         try {
             val buffer = image.hardwareBuffer
+                ?: throw IllegalStateException("Image has no hardware buffer")
             try {
                 // ImageReader has already released the buffer to us; no acquire fence.
                 status = NativeBridge.nativeIngestAhb(engine, buffer, -1, ROTATION_0)

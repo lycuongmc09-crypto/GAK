@@ -202,8 +202,11 @@ Java_dev_gak_framegen_engine_NativeBridge_nativeIngestAhb(JNIEnv* env, jclass /*
         meta.timestamp_ns =
             static_cast<int64_t>(now.tv_sec) * 1000000000LL + static_cast<int64_t>(now.tv_nsec);
     }
-    meta.width = static_cast<uint32_t>(AHardwareBuffer_getWidth(ahb));
-    meta.height = static_cast<uint32_t>(AHardwareBuffer_getHeight(ahb));
+    AHardwareBuffer_Desc desc;
+    std::memset(&desc, 0, sizeof(desc));
+    AHardwareBuffer_describe(ahb, &desc);
+    meta.width = static_cast<uint32_t>(desc.width);
+    meta.height = static_cast<uint32_t>(desc.height);
     // Zero crop means full buffer (see FgFrameMeta contract in fg_engine.h).
     meta.crop.left = 0;
     meta.crop.top = 0;
