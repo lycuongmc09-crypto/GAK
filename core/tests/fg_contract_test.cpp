@@ -70,8 +70,10 @@ int main() {
             size_t i = ((size_t)y * W + x) * 4;
             float expect = ((float)a[i] + (float)b[i]) * 0.5f;
             if (std::fabs((float)out[i] - expect) <= 2.0f) near++;
+            else if (near < 3) printf("blend mismatch x=%u y=%u a=%u b=%u out=%u expect=%.1f\n", x, y, a[i], b[i], out[i], expect);
         }
     }
+    printf("blend near=%d\n", near);
     CHECK(near > 20);
 
     CHECK(fg_engine_offline_interp_rgba8(nullptr, a.data(), W * 4, b.data(), W * 4, W, H, 0.5f, out.data(), W * 4) == FG_ERR_INVALID_ARG);
