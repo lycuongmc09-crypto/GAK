@@ -69,6 +69,8 @@ class FgForegroundService : Service() {
     private var renderHandler: Handler? = null
     private var choreographer: Choreographer? = null
     private var frameCallback: Choreographer.FrameCallback? = null
+
+    @Volatile
     private var captureSource: SingleAppMediaProjectionSource? = null
 
     private val pacer = Pacer()
@@ -300,7 +302,7 @@ class FgForegroundService : Service() {
         val source = SingleAppMediaProjectionSource(
             applicationContext, p, captureWidth, captureHeight,
         )
-        source.onFrame = { image, timestampNs -> onCapturedFrame(image, timestampNs) }
+        source.onFrame = { image, timestampNs -> onCapturedFrame(source, image, timestampNs) }
         captureSource = source
         source.start()
 
@@ -351,13 +353,10 @@ class FgForegroundService : Service() {
             captureWidth > 0 && captureHeight > 0 &&
             aspectMismatch(captureWidth, captureHeight, w, h)
         ) {
-            surfaceReady = false
-            ServiceState.outputWidth = 0
-            ServiceState.outputHeight = 0
-            ServiceState.lastError =
-                "Lệch hướng capture ${captureWidth}x$captureHeight vs overlay ${w}x$h — " +
-                    "đang chạy ở chiều ngang/dọc khác nhau. Tắt rồi bật lại ở cùng một chiều."
-            return
+            // The display rotated after capture started (e.g. FrameGen UI
+            // portrait -> TestScene landscape). Resize the capture to the new
+            // surface instead of stretching the transposed frame.
+            resizeCaptureTo(w, h)
         }
         if (surface != null && surface.isValid && w > 0 && h > 0) {
             val status = NativeBridge.nativeSetOutputWindow(engine, surface, w, h)
@@ -387,6 +386,44 @@ class FgForegroundService : Service() {
         return capLandscape != outLandscape
     }
 
+    /**
+     * Restart the capture source at a new size (display rotation). Runs on the
+     * render thread. The old source is stopped first; its in-flight frames are
+     * dropped by the identity check in [onCapturedFrame] via the captured
+     * `source` reference. The engine re-allocates its frame resources on the
+     * first frame at the new size (see ensure_frame_resources).
+     */
+    private fun resizeCaptureTo(newW: Int, newH: Int) {
+        val p = projection
+        if (p == null) {
+            surfaceReady = false
+            ServiceState.lastError = "MediaProjection không còn hiệu lực khi đổi chiều"
+            return
+        }
+        val old = captureSource
+        captureSource = null
+        if (old != null) {
+            try {
+                old.stop()
+            } catch (_: Throwable) {
+            }
+        }
+        captureWidth = (newW and 1.inv()).coerceAtLeast(2)
+        captureHeight = (newH and 1.inv()).coerceAtLeast(2)
+        ServiceState.captureWidth = captureWidth
+        ServiceState.captureHeight = captureHeight
+        ServiceState.notifyChanged()
+        val source = SingleAppMediaProjectionSource(
+            applicationContext, p, captureWidth, captureHeight,
+        )
+        source.onFrame = { image, timestampNs -> onCapturedFrame(source, image, timestampNs) }
+        captureSource = source
+        source.start()
+        lastIngestTsNs = 0L
+        newFrameSinceTick = false
+        // The caller binds the surface right after this returns.
+    }
+
     private fun runOnRenderSync(block: () -> Unit) {
         val thread = renderThread
         val handler = renderHandler
@@ -410,8 +447,19 @@ class FgForegroundService : Service() {
         }
     }
 
-    /** Called on the "fg-capture" thread. Takes ownership of [image]. */
-    private fun onCapturedFrame(image: Image, timestampNs: Long) {
+    /**
+     * Called on the "fg-capture" thread. Takes ownership of [image].
+     * Drops frames from a stale source (superseded by a rotation resize).
+     */
+    private fun onCapturedFrame(
+        from: SingleAppMediaProjectionSource?,
+        image: Image,
+        timestampNs: Long,
+    ) {
+        if (from != null && captureSource !== from) {
+            closeQuietly(image)
+            return
+        }
         val handler = renderHandler
         if (handler == null || enginePtr == 0L) {
             closeQuietly(image)
