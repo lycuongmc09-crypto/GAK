@@ -13,4 +13,11 @@ interface CaptureSource {
     var onFrame: ((Image, Long) -> Unit)?
     fun start()
     fun stop()
+
+    /**
+     * Change the capture size (e.g. after display rotation). May be called
+     * while running; the implementation recreates its reader/display at the
+     * new size and keeps forwarding frames.
+     */
+    fun resize(width: Int, height: Int) {}
 }

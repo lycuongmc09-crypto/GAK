@@ -27,8 +27,8 @@ import java.util.concurrent.TimeUnit
 class SingleAppMediaProjectionSource(
     context: Context,
     private val projection: MediaProjection,
-    private val width: Int,
-    private val height: Int,
+    private var width: Int,
+    private var height: Int,
     private val densityDpi: Int = context.resources.displayMetrics.densityDpi,
 ) : CaptureSource {
 
@@ -47,59 +47,82 @@ class SingleAppMediaProjectionSource(
         running = true
         handler.post {
             if (!running) return@post
-            try {
-                // GPU_SAMPLED_IMAGE: consumer is the Vulkan engine.
-                // CPU_READ_OFTEN: lets the engine fall back to CPU-locking the
-                // AHB when it cannot be sampled directly.
-                val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
-                    HardwareBuffer.USAGE_CPU_READ_OFTEN
-                val imageReader = ImageReader.newInstance(
-                    width, height, PixelFormat.RGBA_8888, MAX_IMAGES, usage
-                )
-                reader = imageReader
+            setupOnCaptureThread(width, height)
+        }
+    }
 
-                imageReader.setOnImageAvailableListener({ ir ->
-                    val image: Image = (try {
-                        ir.acquireLatestImage()
+    /**
+     * Recreate reader + VirtualDisplay at a new size (display rotation).
+     * Without this the virtual display stays at its creation size: after
+     * rotating to landscape it kept producing portrait frames, which the
+     * engine then stretched over the landscape overlay = smeared garbage.
+     */
+    override fun resize(newWidth: Int, newHeight: Int) {
+        if (newWidth <= 0 || newHeight <= 0 || !running) return
+        if (newWidth == width && newHeight == height) return
+        width = newWidth
+        height = newHeight
+        handler.post {
+            if (!running) return@post
+            releaseOnCaptureThread()
+            setupOnCaptureThread(width, height)
+        }
+    }
+
+    /** Capture-thread only. Creates ImageReader + VirtualDisplay at (w, h). */
+    private fun setupOnCaptureThread(w: Int, h: Int) {
+        try {
+            // GPU_SAMPLED_IMAGE: consumer is the Vulkan engine.
+            // CPU_READ_OFTEN: lets the engine fall back to CPU-locking the
+            // AHB when it cannot be sampled directly.
+            val usage = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or
+                HardwareBuffer.USAGE_CPU_READ_OFTEN
+            val imageReader = ImageReader.newInstance(
+                w, h, PixelFormat.RGBA_8888, MAX_IMAGES, usage
+            )
+            reader = imageReader
+
+            imageReader.setOnImageAvailableListener({ ir ->
+                val image: Image = (try {
+                    ir.acquireLatestImage()
+                } catch (t: Throwable) {
+                    null
+                }) ?: return@setOnImageAvailableListener
+
+                val callback = onFrame
+                if (callback == null) {
+                    try {
+                        image.close()
+                    } catch (_: Throwable) {
+                    }
+                } else {
+                    try {
+                        // Ownership of the Image passes to the callback.
+                        callback(image, image.timestamp)
                     } catch (t: Throwable) {
-                        null
-                    }) ?: return@setOnImageAvailableListener
-
-                    val callback = onFrame
-                    if (callback == null) {
                         try {
                             image.close()
                         } catch (_: Throwable) {
                         }
-                    } else {
-                        try {
-                            // Ownership of the Image passes to the callback.
-                            callback(image, image.timestamp)
-                        } catch (t: Throwable) {
-                            try {
-                                image.close()
-                            } catch (_: Throwable) {
-                            }
-                        }
                     }
-                }, handler)
+                }
+            }, handler)
 
-                virtualDisplay = projection.createVirtualDisplay(
-                    "FrameGen",
-                    width,
-                    height,
-                    densityDpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR or
-                        DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC,
-                    imageReader.surface,
-                    null,
-                    handler,
-                )
-            } catch (t: Throwable) {
-                lastError = t.message ?: t.javaClass.simpleName
-                running = false
-                releaseOnCaptureThread()
-            }
+            virtualDisplay = projection.createVirtualDisplay(
+                "FrameGen",
+                w,
+                h,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR or
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC,
+                imageReader.surface,
+                null,
+                handler,
+            )
+        } catch (t: Throwable) {
+            lastError = t.message ?: t.javaClass.simpleName
+            running = false
+            releaseOnCaptureThread()
         }
     }
 

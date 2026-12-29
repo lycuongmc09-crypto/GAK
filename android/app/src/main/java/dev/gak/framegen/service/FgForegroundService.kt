@@ -387,41 +387,23 @@ class FgForegroundService : Service() {
     }
 
     /**
-     * Restart the capture source at a new size (display rotation). Runs on the
-     * render thread. The old source is stopped first; its in-flight frames are
-     * dropped by the identity check in [onCapturedFrame] via the captured
-     * `source` reference. The engine re-allocates its frame resources on the
-     * first frame at the new size (see ensure_frame_resources).
+     * Resize the running capture to a new size (display rotation). The same
+     * source instance recreates its ImageReader + VirtualDisplay internally;
+     * frames already in flight at the old size are dropped on ingest by the
+     * size check in [ingestOnRender]. The engine re-allocates its frame
+     * resources on the first frame at the new size (ensure_frame_resources).
+     * The caller binds the surface right after this returns.
      */
     private fun resizeCaptureTo(newW: Int, newH: Int) {
-        val p = projection
-        if (p == null) {
-            surfaceReady = false
-            ServiceState.lastError = "MediaProjection không còn hiệu lực khi đổi chiều"
-            return
-        }
-        val old = captureSource
-        captureSource = null
-        if (old != null) {
-            try {
-                old.stop()
-            } catch (_: Throwable) {
-            }
-        }
+        val source = captureSource ?: return
         captureWidth = (newW and 1.inv()).coerceAtLeast(2)
         captureHeight = (newH and 1.inv()).coerceAtLeast(2)
         ServiceState.captureWidth = captureWidth
         ServiceState.captureHeight = captureHeight
         ServiceState.notifyChanged()
-        val source = SingleAppMediaProjectionSource(
-            applicationContext, p, captureWidth, captureHeight,
-        )
-        source.onFrame = { image, timestampNs -> onCapturedFrame(source, image, timestampNs) }
-        captureSource = source
-        source.start()
+        source.resize(captureWidth, captureHeight)
         lastIngestTsNs = 0L
         newFrameSinceTick = false
-        // The caller binds the surface right after this returns.
     }
 
     private fun runOnRenderSync(block: () -> Unit) {
@@ -475,6 +457,13 @@ class FgForegroundService : Service() {
     private fun ingestOnRender(image: Image, timestampNs: Long) {
         val engine = enginePtr
         if (engine == 0L) {
+            closeQuietly(image)
+            return
+        }
+        // Drop frames produced at the pre-rotation size while the capture is
+        // being resized: ingesting them would recreate the engine's frame
+        // resources at the wrong orientation and smear the first frames.
+        if (image.width != captureWidth || image.height != captureHeight) {
             closeQuietly(image)
             return
         }
