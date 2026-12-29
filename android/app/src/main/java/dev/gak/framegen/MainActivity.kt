@@ -134,7 +134,7 @@ class MainActivity : Activity() {
 
         // Title
         val title = TextView(this).apply {
-            text = "FrameGen 0.1.0"
+            text = "FrameGen"
             textSize = 24f
             setTypeface(typeface, Typeface.BOLD)
         }
