@@ -16,7 +16,10 @@ android {
         versionName = "0.1.0"
 
         ndk {
+            // arm64-v8a for real devices; x86_64 so the GitHub Actions emulator
+            // (x86_64 system images) can load libfg_android.so natively.
             abiFilters.add("arm64-v8a")
+            abiFilters.add("x86_64")
         }
 
         externalNativeBuild {
