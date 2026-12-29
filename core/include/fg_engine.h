@@ -130,10 +130,10 @@ typedef struct FgMetrics {
     uint64_t      frames_scene_cut;
     uint64_t      frames_black_held;
 
-    float         ingest_gpu_ms;
-    float         flow_gpu_ms;
-    float         warp_gpu_ms;
-    float         total_fg_gpu_ms;
+    float         ingest_gpu_ms;     /* live path: last frame */
+    float         flow_gpu_ms;       /* live path only (offline stays 0) */
+    float         warp_gpu_ms;       /* live path only (offline stays 0) */
+    float         total_fg_gpu_ms;   /* live path: last frame; offline: accumulated since reset */
     float         ema_input_frame_ms;
     float         effective_flow_scale;
 

@@ -716,9 +716,19 @@ FgStatus offline_interp_impl(FgEngine* e, const uint8_t* prev, size_t prevStride
     for (uint32_t y = 0; y < h; ++y) memcpy(out + (size_t)y * outStride, (const uint8_t*)mapped + (size_t)y * outStride, (size_t)w * 4);
     vkUnmapMemory(e->device, e->readbackBuf.memory);
 
-    if (outGpuMs) {
+    {
         auto t1 = std::chrono::steady_clock::now();
-        *outGpuMs = std::chrono::duration<float, std::milli>(t1 - t0).count();
+        float total_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
+        if (outGpuMs) *outGpuMs = total_ms;
+        // Offline path accumulates into metrics (cleared via fg_engine_reset_metrics);
+        // the live render_tick path overwrites these per-frame fields instead.
+        // Per-pass flow/warp split is unavailable here (single submit), so flow/warp
+        // stay 0 and bench tools fall back to total/frames.
+        e->metrics.total_fg_gpu_ms += total_ms;
+        e->metrics.frames_ingested += 2;
+        e->metrics.frames_presented_interp++;
+        e->metrics.last_vulkan_result = e->lastVk;
+        e->metrics.state = FG_STATE_ACTIVE;
     }
     return FG_OK;
 }

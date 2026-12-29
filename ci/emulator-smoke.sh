@@ -35,6 +35,31 @@ sleep 5
 
 "$ADB_BIN" shell am start -W -n dev.gak.framegen/.MainActivity | tee emulator-smoke/start-framegen.txt
 sleep 5
+# Dismiss the first-run POST_NOTIFICATIONS system dialog ("Don't allow") if present.
+"$ADB_BIN" shell uiautomator dump /sdcard/window_dump.xml > /dev/null 2>&1 || true
+"$ADB_BIN" pull /sdcard/window_dump.xml emulator-smoke/window_dump.xml > /dev/null 2>&1 || true
+TAP_COORDS="$(python3 - <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse("emulator-smoke/window_dump.xml").getroot()
+except Exception:
+    sys.exit(0)
+for node in root.iter("node"):
+    text = (node.get("text") or "").strip().lower()
+    if text.startswith("don") and "allow" in text:
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds") or "")
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+PY
+)"
+if [ -n "${TAP_COORDS}" ]; then
+  echo "Tapping Don't allow at: $TAP_COORDS"
+  # shellcheck disable=SC2086
+  "$ADB_BIN" shell input tap $TAP_COORDS
+  sleep 1
+fi
 "$ADB_BIN" shell pidof dev.gak.framegen | tee emulator-smoke/pid-framegen.txt || true
 "$ADB_BIN" shell screencap -p /sdcard/smoke-framegen.png
 "$ADB_BIN" pull /sdcard/smoke-framegen.png emulator-smoke/framegen.png || true
