@@ -41,6 +41,17 @@ object ServiceState {
     @Volatile
     var overlayAttached: Boolean = false
 
+    /**
+     * True only while FgForegroundService has registered its surface listener
+     * after MediaProjection consent (i.e. the user pressed START). The
+     * accessibility service must attach its overlay window only then --
+     * attaching merely because the user enabled the accessibility service
+     * in Settings paints an opaque black SurfaceView over the whole screen
+     * before the engine has anything to draw.
+     */
+    @Volatile
+    var overlayRequested: Boolean = false
+
     @Volatile
     var lastRenderStatus: Int = 0
 

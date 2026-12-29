@@ -50,9 +50,12 @@ open class AccessibilityOverlayHost : OverlayHost {
         sizeCallback = onSize
 
         val container = FrameLayout(service)
+        // CRITICAL: format must be set BEFORE the surface is created. Setting
+        // it after setZOrderOnTop(true) leaves the surface opaque black, which
+        // covers the whole screen until the engine draws its first frame.
         val sv = SurfaceView(service)
-        sv.setZOrderOnTop(true)
         sv.holder.setFormat(PixelFormat.TRANSLUCENT)
+        sv.setZOrderOnTop(true)
         container.addView(
             sv,
             FrameLayout.LayoutParams(

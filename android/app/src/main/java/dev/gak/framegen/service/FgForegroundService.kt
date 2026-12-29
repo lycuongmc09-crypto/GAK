@@ -276,6 +276,10 @@ class FgForegroundService : Service() {
         surfaceReady = false
         applyConfigOnRender()
 
+        // Grant overlay visibility BEFORE registering the listener: the
+        // accessibility service must not paint (black) until the user has
+        // consented to capture and pressed START.
+        ServiceState.overlayRequested = true
         OverlayBridge.setSurfaceListener { surface, w, h ->
             runOnRenderSync {
                 applySurfaceOnRender(surface, w, h)
@@ -548,6 +552,9 @@ class FgForegroundService : Service() {
     override fun onDestroy() {
         stopping = true
         OverlayBridge.setSurfaceListener(null)
+        // Withdraw overlay visibility so the accessibility service detaches
+        // the window immediately instead of lingering black over the screen.
+        ServiceState.overlayRequested = false
 
         // Stop capture first so no further Images are posted to the render thread.
         val source = captureSource
