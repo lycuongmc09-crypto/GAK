@@ -196,9 +196,14 @@ class FgForegroundService : Service() {
         var w = intent.getIntExtra(EXTRA_WIDTH, 0)
         var h = intent.getIntExtra(EXTRA_HEIGHT, 0)
         if (w <= 0 || h <= 0) {
+            // CRITICAL: use the CURRENT window size, which already follows the
+            // display rotation. maximumWindowMetrics always reports the
+            // largest bounds (portrait on phones), so a landscape capture
+            // became a portrait virtual display mirrored onto a landscape
+            // surface = smeared, stretched garbage.
             try {
                 val wm = getSystemService(WindowManager::class.java)
-                val bounds = wm.maximumWindowMetrics.bounds
+                val bounds = wm.currentWindowMetrics.bounds
                 w = bounds.width()
                 h = bounds.height()
             } catch (_: Throwable) {
@@ -338,6 +343,22 @@ class FgForegroundService : Service() {
     private fun applySurfaceOnRender(surface: Surface?, w: Int, h: Int) {
         val engine = enginePtr
         if (engine == 0L) return
+        // Guard: capture and overlay must agree on orientation/aspect. The
+        // engine stretches the captured frame over the whole swapchain, so a
+        // transposed pair (e.g. 1440x3200 capture onto a 1600x720 landscape
+        // surface) renders smeared garbage instead of failing loudly.
+        if (surface != null && surface.isValid && w > 0 && h > 0 &&
+            captureWidth > 0 && captureHeight > 0 &&
+            aspectMismatch(captureWidth, captureHeight, w, h)
+        ) {
+            surfaceReady = false
+            ServiceState.outputWidth = 0
+            ServiceState.outputHeight = 0
+            ServiceState.lastError =
+                "Lệch hướng capture ${captureWidth}x$captureHeight vs overlay ${w}x$h — " +
+                    "đang chạy ở chiều ngang/dọc khác nhau. Tắt rồi bật lại ở cùng một chiều."
+            return
+        }
         if (surface != null && surface.isValid && w > 0 && h > 0) {
             val status = NativeBridge.nativeSetOutputWindow(engine, surface, w, h)
             if (status == 0) {
@@ -356,6 +377,14 @@ class FgForegroundService : Service() {
             ServiceState.outputWidth = 0
             ServiceState.outputHeight = 0
         }
+    }
+
+    /** True when the two sizes are transposed (one landscape, one portrait). */
+    private fun aspectMismatch(cw: Int, ch: Int, ow: Int, oh: Int): Boolean {
+        if (cw == ow && ch == oh) return false
+        val capLandscape = cw > ch
+        val outLandscape = ow > oh
+        return capLandscape != outLandscape
     }
 
     private fun runOnRenderSync(block: () -> Unit) {
