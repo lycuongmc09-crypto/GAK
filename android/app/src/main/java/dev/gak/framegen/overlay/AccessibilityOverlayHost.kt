@@ -119,7 +119,13 @@ open class AccessibilityOverlayHost : OverlayHost {
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                // Keep our own output out of screen capture. On Android 13-
+                // (whole-display MediaProjection) a captured overlay would be
+                // fed back into the engine, producing an endless mirror/ghost
+                // trail. FLAG_SECURE hides this window from the capture while
+                // it stays visible on screen.
+                WindowManager.LayoutParams.FLAG_SECURE,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
