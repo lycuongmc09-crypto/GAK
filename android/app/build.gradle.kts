@@ -10,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "dev.gak.framegen"
-        minSdk = 33
+        minSdk = 30
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.1.5"
+        versionCode = 7
+        versionName = "0.1.6"
 
         ndk {
             // arm64-v8a for real devices; x86_64 so the GitHub Actions emulator
