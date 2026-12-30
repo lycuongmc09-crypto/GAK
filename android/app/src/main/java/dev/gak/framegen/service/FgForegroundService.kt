@@ -143,7 +143,12 @@ class FgForegroundService : Service() {
         }
 
         val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
-        val data: Intent? = intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
         if (resultCode != Activity.RESULT_OK || data == null) {
             ServiceState.lastError = "Thiếu quyền MediaProjection (hãy cấp quyền ghi màn hình)"
             stopSelf()
